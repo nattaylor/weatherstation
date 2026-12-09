@@ -11,7 +11,15 @@ require_once 'config.php';
 $pws = new \App\WeatherUndergroudPws();
 
 // The timestamp of the most recent upload to PWS
-$latest = strval(max(array_map(function($o) {return $o->epoch;}, $pws->getCurrent($config->apiKey, $config->stationId)->observations)));
+// A newly registered station has no observations yet; fall back to the last hour
+try {
+    $observations = $pws->getCurrent($config->apiKey, $config->stationId)->observations ?? [];
+} catch (\Throwable $e) {
+    $observations = [];
+}
+$latest = $observations
+    ? strval(max(array_map(function($o) {return $o->epoch;}, $observations)))
+    : strval(time() - 3600);
 
 $ws = new \App\WeatherStation();
 
@@ -29,11 +37,14 @@ foreach ($split->index as $i => $ts)
     $params = [];
     // Special date format for PWS upload protocol
     $params['dateutc'] = urlencode(date("Y-m-d H:i:s", $split->index[$i]));
-    // TODO: Make this robust by looking up $split->fields
-    $params['winddir'] = $split->data[$i][1];
+    // Look fields up by name: column order varies, and devices without
+    // a wind sensor would otherwise upload wrong values
+    $col = array_flip($split->columns);
+    $row = $split->data[$i];
     // TODO: Configurable units
-    $params['windspeedmph'] = $split->data[$i][0] / 1.609;
-    $params['tempf'] = $split->data[$i][3] * 9/5 + 32;
-    $params['humidity'] = $split->data[$i][4];
+    if (isset($col['WindHeading'])) $params['winddir'] = $row[$col['WindHeading']];
+    if (isset($col['WindSpeed']))   $params['windspeedmph'] = $row[$col['WindSpeed']] / 1.609;
+    if (isset($col['Temperature'])) $params['tempf'] = $row[$col['Temperature']] * 9/5 + 32;
+    if (isset($col['Humidity']))    $params['humidity'] = $row[$col['Humidity']];
     echo $pws->update($config->stationId, $config->key, $params).PHP_EOL;
 }
