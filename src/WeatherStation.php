@@ -18,7 +18,22 @@ use http\Exception;
  */
 class WeatherStation
 {
+    /**
+     * The La Crosse View servers answer requests carrying php-curl-class's default
+     * User-Agent with an HTML "404 Not Found", even for valid URLs and tokens.
+     * Sending an okhttp User-Agent (the HTTP client used by the La Crosse View
+     * Android app) gets normal JSON responses.
+     */
+    const USER_AGENT = 'okhttp/4.12.0';
+
     private $token;
+
+    private function newCurl(): \Curl\Curl
+    {
+        $curl = new \Curl\Curl();
+        $curl->setUserAgent(self::USER_AGENT);
+        return $curl;
+    }
 
     /**
      * Connect to a La Crosse View account
@@ -32,7 +47,7 @@ class WeatherStation
             "identitytoolkit/v3/relyingparty/verifyPassword?" .
             "key=AIzaSyD-Uo0hkRIeDYJhyyIg-TvAv8HhExARIO4";
 
-        $curl = new \Curl\Curl();
+        $curl = $this->newCurl();
         $curl->post($url, array(
             'email' => $email,
             "returnSecureToken" => true,
@@ -48,7 +63,7 @@ class WeatherStation
     {
         // TODO: Check for token
         $url = "https://lax-gateway.appspot.com/_ah/api/lacrosseClient/v1.1/active-user/locations";
-        $curl = new \Curl\Curl();
+        $curl = $this->newCurl();
         $curl->setHeader('Authorization', "Bearer {$this->token}");
         $curl->get($url);
         return $curl->response;
@@ -58,7 +73,7 @@ class WeatherStation
     {
         // TODO: Check for token
         $url = "https://lax-gateway.appspot.com/_ah/api/lacrosseClient/v1.1/active-user/location/$location_id/sensorAssociations?prettyPrint=false";
-        $curl = new \Curl\Curl();
+        $curl = $this->newCurl();
         $curl->setHeader('Authorization', "Bearer {$this->token}");
         $curl->get($url);
         return $curl->response;
@@ -71,6 +86,7 @@ class WeatherStation
         $tz = "America/New_York";
         $agg = "ai.ticks.1";
         $fields = "Temperature,FeelsLike,Humidity,WindSpeed,WindChill,HeatIndex,WindHeading";
+        $to = time();
 
         extract($params);
 
@@ -79,10 +95,10 @@ class WeatherStation
             "feed?fields={$fields}&" .
             "tz={$tz}&" .
             "from={$from}&" .
-            // "to={$to}" .
+            "to={$to}&" .
             "aggregates={$agg}&" .
             "types=spot";
-        $curl = new \Curl\Curl();
+        $curl = $this->newCurl();
         $curl->setHeader('Authorization', "Bearer {$this->token}");
         $curl->get($url);
         $response = $curl->response;
